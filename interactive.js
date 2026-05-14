@@ -89,9 +89,14 @@ const preferHeurisicallyInterestingProcesses = (a, b) => {
 	return preferLowAlphanumericNames(a, b);
 };
 
+const loginShellProcessNames = new Set(['-bash', '-fish', '-ksh', '-sh', '-zsh']);
+
 const isHelperProcess = process_ => process_.name.endsWith('-helper')
 	|| process_.name.endsWith('Helper')
-	|| process_.name.endsWith('HelperApp');
+	|| process_.name.endsWith('HelperApp')
+	|| process_.name.includes(' Helper (');
+
+const isInteractiveNoiseProcess = process_ => isHelperProcess(process_) || loginShellProcessNames.has(process_.name);
 
 const renderPercentage = percents => {
 	const digits = Math.floor(percents * 10).toString().padStart(2, '0');
@@ -145,14 +150,15 @@ const searchProcessesByName = (processes, term, searcher, flags = {}) => {
 	// Fuzzy matches (excluding all exact/starts/contains matches)
 	// Keep fuzzy search case-insensitive for better UX
 	const matchedPids = new Set([...exactMatches, ...startsWithMatches, ...containsMatches].map(process_ => process_.pid));
-	const fuzzyResults = searcher.search(term).filter(process_ => !matchedPids.has(process_.pid));
+	const visiblePids = new Set(processes.map(process_ => process_.pid));
+	const fuzzyResults = searcher.search(term).filter(process_ => visiblePids.has(process_.pid) && !matchedPids.has(process_.pid));
 
 	// Combine in priority order
 	return [...exactMatches, ...startsWithMatches, ...containsMatches, ...fuzzyResults];
 };
 
 const filterAndSortProcesses = (processes, term, searcher, flags) => {
-	const filtered = processes.filter(process_ => !isHelperProcess(process_));
+	const filtered = processes.filter(process_ => !isInteractiveNoiseProcess(process_));
 
 	// No search term: show all sorted by performance
 	if (!term) {
@@ -284,4 +290,4 @@ const init = async flags => {
 	listProcesses(processesWithPorts, flags);
 };
 
-export {init, handleFkillError};
+export {init, handleFkillError, filterAndSortProcesses};

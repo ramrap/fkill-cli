@@ -6,6 +6,7 @@ import delay from 'delay';
 import noopProcess from 'noop-process';
 import {processExists} from 'process-exists';
 import getPort from 'get-port';
+import {filterAndSortProcesses} from './interactive.js';
 
 const noopProcessKilled = async (t, pid) => {
 	// Ensure the noop process has time to exit
@@ -50,6 +51,57 @@ test('force killing process at unused port throws error', async t => {
 		execa('./cli.js', ['--force', ':1337']),
 		{message: /Killing process :1337 failed: Process doesn't exist/},
 	);
+});
+
+test('interactive process filtering hides helper and login shell processes', t => {
+	const processes = [
+		{
+			name: 'Google Chrome Helper (Renderer)',
+			pid: 101,
+			ports: [],
+		},
+		{
+			name: '-zsh',
+			pid: 102,
+			ports: [],
+		},
+		{
+			name: 'Safari',
+			pid: 103,
+			ports: [],
+			cpu: 1,
+			memory: 1,
+		},
+	];
+	const searcher = {
+		search: () => processes,
+	};
+
+	const result = filterAndSortProcesses(processes, '', searcher, {});
+
+	t.deepEqual(result.map(process_ => process_.name), ['Safari']);
+});
+
+test('interactive fuzzy search does not reintroduce filtered processes', t => {
+	const processes = [
+		{
+			name: 'Google Chrome Helper (Renderer)',
+			pid: 101,
+			ports: [],
+		},
+		{
+			name: 'Google Chrome',
+			pid: 102,
+			ports: [],
+		},
+	];
+	const searcher = {
+		search: () => processes,
+	};
+
+	const result = filterAndSortProcesses(processes, 'chrome', searcher, {});
+
+	t.deepEqual(result.map(process_ => process_.name), ['Google Chrome']);
 });
 
 test('silently force killing process at unused port exits with code 0', async t => {
